@@ -1,0 +1,63 @@
+{
+  "name": "@enlt-bakusoku/functions",
+  "version": "2.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enlt-bakusoku/frameworks.git",
+    "directory": "packages/functions"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "files": [
+    "scripts",
+    "dist",
+    "package.json",
+    "README.md"
+  ],
+  "bin": {
+    "bakusoku-generate-catalog": "./scripts/generate-catalog.cjs",
+    "bakusoku-prepare-functions": "./scripts/prepare-firebase-artifact.mjs"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./enqueue-task": {
+      "types": "./dist/tasks/enqueue-task.d.ts",
+      "default": "./dist/tasks/enqueue-task.js"
+    },
+    "./definitions": {
+      "types": "./dist/tasks/definitions.d.ts",
+      "default": "./dist/tasks/definitions.js"
+    },
+    "./generate-catalog": "./scripts/generate-catalog.cjs"
+  },
+  "typesVersions": {
+    "*": {
+      "definitions": ["dist/tasks/definitions.d.ts"],
+      "enqueue-task": ["dist/tasks/enqueue-task.d.ts"]
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.22.1"
+  },
+  "peerDependencies": {
+    "firebase-admin": "^12.0.0 || ^13.0.0",
+    "firebase-functions": "^5.0.0 || ^6.0.0 || ^7.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^7.0.3",
+    "typescript": "^5.2.0"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@enlt-bakusoku/functions-playground",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm --dir functions build",
+    "dev:backend": "pnpm --dir functions build && node ../../nuxt4/scripts/bakusoku-dev.mjs backend",
+    "functions:shell": "pnpm --dir functions build && node ../../nuxt4/scripts/bakusoku-dev.mjs functions:shell",
+    "enqueue:task": "node scripts/enqueue-task.mjs",
+    "seed": "node scripts/seed.mjs",
+    "reset": "node scripts/reset.mjs"
+  },
+  "devDependencies": {
+    "firebase-tools": "15.37.0"
+  },
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": "24",
+    "pnpm": "10.34.9"
+  }
+}

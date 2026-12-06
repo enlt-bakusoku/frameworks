@@ -1,0 +1,13 @@
+{
+  "name": "@enlt-bakusoku/frameworks",
+  "private": true,
+  "scripts": {
+    "build": "pnpm build:packages",
+    "build:packages": "pnpm --dir packages/functions build && pnpm --dir packages/nuxt4 run prepare:module",
+    "postinstall": "pnpm build:packages && pnpm --filter @enlt-bakusoku/nuxt4-playground run prepare:nuxt",
+    "dev": "pnpm --filter @enlt-bakusoku/nuxt4-playground dev",
+    "dev:all": "pnpm --filter @enlt-bakusoku/nuxt4-playground dev:all",
+    "dev:functions": "pnpm --filter @enlt-bakusoku/functions-playground dev:backend"
+  },
+  "packageManager": "pnpm@10.34.9"
+}

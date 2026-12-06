@@ -1,0 +1,124 @@
+{
+  "name": "@enlt-bakusoku/nuxt4",
+  "version": "2.1.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enlt-bakusoku/frameworks.git",
+    "directory": "packages/nuxt4"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types.d.mts",
+      "import": "./dist/module.mjs"
+    },
+    "./layer": "./src/layer/nuxt.config.ts",
+    "./runtime/shared/*": {
+      "types": "./dist/runtime/shared/*",
+      "import": "./dist/runtime/shared/*"
+    },
+    "./components/DemoDebug.vue": "./src/layer/app/components/demo/DemoDebug.vue",
+    "./components/debug/DemoDebug.vue": "./src/layer/app/components/demo/DemoDebug.vue",
+    "./components/DemoHome.vue": "./src/layer/app/components/demo/DemoHome.vue",
+    "./components/DemoLogin.vue": "./src/layer/app/components/demo/DemoLogin.vue",
+    "./components/DemoPassword.vue": "./src/layer/app/components/demo/DemoPassword.vue",
+    "./components/DemoRegister.vue": "./src/layer/app/components/demo/DemoRegister.vue",
+    "./components/AdminExecutionHistory.vue": "./src/layer/app/components/admin/AdminExecutionHistory.vue",
+    "./components/DebugNowControl.vue": "./src/layer/app/components/debug/DebugNowControl.vue",
+    "./components/HomePage.vue": "./src/layer/app/components/home/HomePage.vue",
+    "./components/TaskRunDialog.vue": "./src/layer/app/components/admin/TaskRunDialog.vue",
+    "./components/UserManagementPage.vue": "./src/layer/app/components/admin/UserManagementPage.vue",
+    "./components/*": "./src/layer/app/components/*"
+  },
+  "main": "./dist/module.mjs",
+  "typesVersions": {
+    "*": {
+      ".": [
+        "./dist/types.d.mts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "scripts",
+    "src/layer"
+  ],
+  "bin": {
+    "bakusoku-dev": "./scripts/bakusoku-dev.mjs",
+    "bakusoku-predeploy": "./scripts/predeploy.mjs",
+    "bakusoku-setup-worktree": "./scripts/setup-worktree.sh",
+    "bakusoku-verify-firebase-artifacts": "./scripts/verify-firebase-artifacts.mjs"
+  },
+  "scripts": {
+    "prepack": "nuxt-module-build build",
+    "dev": "pnpm run dev:prepare && nuxt dev playground",
+    "dev:build": "nuxt build playground",
+    "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxt prepare playground",
+    "prepare:module": "nuxt-module-build build --stub && nuxt-module-build prepare",
+    "build": "nuxt-module-build build",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
+    "test:types": "vue-tsc --build --noEmit playground/tsconfig.json"
+  },
+  "dependencies": {
+    "@enlt-bakusoku/functions": "workspace:*",
+    "@nuxt/kit": "^4.6.0",
+    "@pinia/nuxt": "^0.11.3",
+    "firebase-admin": "^13.6.0",
+    "h3": "^1.15.11"
+  },
+  "devDependencies": {
+    "@floating-ui/dom": "^1.7.0",
+    "@nuxt/cli": "^4.0.0",
+    "@nuxt/devtools": "^3.4.2",
+    "@nuxt/eslint-config": "^1.15.2",
+    "@nuxt/module-builder": "^1.0.2",
+    "@nuxt/nitro-server": "^4.6.0",
+    "@nuxt/schema": "^4.6.0",
+    "@nuxt/test-utils": "^4.0.3",
+    "@nuxt/ui": "4.10.0",
+    "@types/node": "^22.15.0",
+    "@vue/compiler-core": "^3.5.27",
+    "@vue/compiler-sfc": "^3.5.27",
+    "changelogen": "^0.6.2",
+    "embla-carousel": "8.6.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.4.1",
+    "firebase": "^12.8.0",
+    "nuxt": "^4.6.0",
+    "nuxt-vuefire": "1.1.0",
+    "pinia": "^3.0.4",
+    "tailwindcss": "^4.1.18",
+    "typescript": "~5.9.3",
+    "unbuild": "^3.6.1",
+    "vite": "^8.3.2",
+    "vitest": "^4.1.8",
+    "vue": "^3.5.27",
+    "vue-tsc": "^3.3.3",
+    "vuefire": "^3.2.2",
+    "zod": "^4.0.0"
+  },
+  "peerDependencies": {
+    "@nuxt/ui": "^4.0.0",
+    "firebase": "^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0",
+    "nuxt": "^4.2.0",
+    "nuxt-vuefire": "^1.1.0",
+    "pinia": "^3.0.0",
+    "vue": "^3.5.0",
+    "vuefire": ">=3.2.2",
+    "zod": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@nuxt/ui": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  }
+}

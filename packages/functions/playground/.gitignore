@@ -1,0 +1,13 @@
+# Logs / build
+*.log
+node_modules/
+.output/
+.firebase/
+data/
+firebase-debug.log
+firebase-debug.*.log
+
+# Environment
+.env
+.firebaserc
+.npmrc

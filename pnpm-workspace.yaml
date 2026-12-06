@@ -1,0 +1,22 @@
+packages:
+  - 'packages/*'
+  - 'packages/nuxt4/playground'
+  - 'packages/functions/playground'
+  - 'packages/functions/playground/functions'
+
+overrides:
+  "nuxt": "4.6.0"
+  "vuefire": "3.2.2"
+  "firebase": "12.8.0"
+  "@types/node": "^22.15.0"
+  "postcss": "8.5.29"
+  "vite": "^8.3.2"
+  "@nuxt/ui": "4.10.0"
+
+onlyBuiltDependencies:
+  - '@firebase/util'
+  - esbuild
+  - protobufjs
+  - unrs-resolver
+  - vue-demi
+

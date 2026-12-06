@@ -1,0 +1,15 @@
+# Logs / build
+*.log
+node_modules/
+.nuxt/
+.output/
+dist
+.firebase/
+data/
+
+# Environment
+.env
+.npmrc
+
+# Firebase local（鍵ファイルは var/ に配置。zip 配布時は含めない）
+# var/

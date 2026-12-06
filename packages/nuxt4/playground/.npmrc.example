@@ -1,0 +1,2 @@
+# npmjs の公開パッケージを使用（認証不要）
+node-linker=hoisted

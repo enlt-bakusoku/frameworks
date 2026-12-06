@@ -1,0 +1,77 @@
+name: Publish Functions
+
+on:
+  push:
+    tags:
+      - 'functions-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract version
+        id: version
+        run: echo "value=${GITHUB_REF#refs/tags/functions-v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          scope: '@enlt-bakusoku'
+          cache: 'pnpm'
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Sync package version (safety)
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: bash scripts/sync-module-version.sh functions "$VERSION"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build functions
+        run: pnpm --dir packages/functions build
+
+      - name: Test functions
+        run: pnpm --dir packages/functions test
+
+      - name: Extract CHANGELOG for Release
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          bash scripts/extract-changelog.sh \
+            packages/functions/CHANGELOG.md \
+            "$VERSION" \
+            release-notes.md
+
+      - name: Pack functions
+        run: pnpm --dir packages/functions pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Publish @enlt-bakusoku/functions
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          npm publish "$RUNNER_TEMP/enlt-bakusoku-functions-$VERSION.tgz" --access public --tag "${{ contains(steps.version.outputs.value, '-') && 'next' || 'latest' }}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(steps.version.outputs.value, '-') }}
+          make_latest: ${{ contains(steps.version.outputs.value, '-') && 'false' || 'true' }}
+          body_path: release-notes.md
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

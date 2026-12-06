@@ -1,0 +1,49 @@
+rules_version='2'
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && profile.role == 'admin'
+        && profile.get('disabled', false) != true
+        && profile.get('deletionPending', false) != true;
+    }
+
+    /**
+     * ユーザープロフィール（Client SDK で読み取り・確認済み本人の初回作成）
+     * 作成・更新・削除の特権操作は server/api（Admin SDK）経由を想定
+     */
+    match /users/{userId} {
+      // 本人または有効な管理者のみ読取可。一覧は管理者だけ。
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      // 確認済みの本人が、自分のメールアドレスで一般ユーザーの文書を作る場合だけ
+      allow create: if isOwner(userId)
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.role == 'user';
+
+      // クライアントからの更新・削除は不可（Admin SDK のみ）
+      allow update, delete: if false;
+    }
+
+    // タスク・マイグレーション台帳やメールキューはサーバー側で扱う。
+    // アプリ固有のコレクションは必要なクライアント操作だけを個別に許可する。
+  }
+}

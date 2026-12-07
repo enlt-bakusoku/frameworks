@@ -1,5 +1,6 @@
 {
   "name": "@enlt-bakusoku/frameworks",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "build": "pnpm build:packages",

@@ -97,3 +97,7 @@ git tag nuxt4-v1.0.1 && git push origin nuxt4-v1.0.1
 ログイン、登録、パスワード変更はデモです。認証の操作は `useBakusokuAuthStore` と `useBakusokuUserStore`、入力は `#bakusoku/user-schemas` を使います。
 
 HomePage / DemoHome にも authenticated を指定します。ユーザースキーマは `#bakusoku/user-schemas`、パスワードスキーマは framework 標準を利用します。template 側で利用するには新しい共通画面を含むパッケージの公開と依存バージョン更新が必要です。
+
+## ライセンス
+
+このリポジトリと npm パッケージは [MIT](LICENSE) で提供する。

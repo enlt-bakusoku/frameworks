@@ -1,5 +1,6 @@
 {
   "name": "functions-playground-functions",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "generate:catalog": "bakusoku-generate-catalog",

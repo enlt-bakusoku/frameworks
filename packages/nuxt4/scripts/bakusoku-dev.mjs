@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, realpathSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createConnection, createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -11,6 +12,7 @@ import { parseEnv, stripVTControlCharacters } from 'node:util'
 import { openDevLogRelay } from './dev-log-relay.mjs'
 
 const usage = 'Usage: bakusoku-dev <all|backend|emulators:start|emulators:stop|functions:shell>'
+const windows = process.platform === 'win32'
 
 /** 現在のディレクトリから Firebase と npm の設定を持つプロジェクトルートを探す。 */
 function findProject() {
@@ -43,6 +45,17 @@ function writeJobLog(label, line, stderr) {
 
 /** 子プロセスを起動し、終了結果と割り込み手段を返す。 */
 function start(command, args, { root, env, label, stopping, report = writeJobLog }) {
+  // Run the project's Firebase CLI directly so Windows can request a graceful shutdown over IPC.
+  const firebase = windows && command === 'firebase'
+  const ipc = firebase && Boolean(label)
+  if (firebase) {
+    const require = createRequire(join(root, 'package.json'))
+    const manifest = require.resolve('firebase-tools/package.json')
+    const entry = join(dirname(manifest), require(manifest).bin.firebase)
+    const preload = new URL('./firebase-stop.mjs', import.meta.url).href
+    command = process.execPath
+    args = [...(ipc ? ['--import', preload] : []), entry, ...args]
+  }
   // Background jobs get their own process group. Interactive commands share the terminal.
   const childEnv = label
     ? {
@@ -50,11 +63,13 @@ function start(command, args, { root, env, label, stopping, report = writeJobLog
         FORCE_COLOR: env.FORCE_COLOR ?? '1',
       }
     : env
+  const stdio = label ? ['ignore', 'pipe', 'pipe'] : ['inherit', 'inherit', 'inherit']
+  if (ipc) stdio.push('ipc')
   const child = spawn(command, args, {
     cwd: root,
     env: childEnv,
     detached: Boolean(label),
-    stdio: label ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    stdio,
   })
   if (label) {
     for (const [input, stderr] of [[child.stdout, false], [child.stderr, true]]) {
@@ -73,9 +88,24 @@ function start(command, args, { root, env, label, stopping, report = writeJobLog
   })
   return {
     done,
-    /** バックグラウンド実行ではプロセスグループ全体に SIGINT を送る。 */
+    /** 起動したプロセスにプラットフォームに応じた停止を要求する。 */
     interrupt() {
-      if (!child.pid || (!label && exited)) return
+      if (!child.pid || ((!label || windows) && exited)) return
+      if (ipc) {
+        child.send('stop', error => {
+          if (error && error.code !== 'ERR_IPC_CHANNEL_CLOSED') report(label, error.message, true)
+        })
+        return
+      }
+      if (windows) {
+        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, error => {
+          if (error && !exited) {
+            report(label ?? 'dev', error.message, true)
+            child.kill()
+          }
+        })
+        return
+      }
       try {
         process.kill(label ? -child.pid : child.pid, 'SIGINT')
       } catch (error) {
@@ -168,6 +198,9 @@ async function waitReady(emulators, stopping) {
 
 /** プロジェクトごとの制御ソケットのパスを求め、親ディレクトリのアクセス権を検証する。 */
 function controlPath(root) {
+  const projectKey = createHash('sha256').update(root).digest('hex').slice(0, 32)
+  if (windows) return '\\\\.\\pipe\\bakusoku-dev-' + projectKey
+
   const uid = process.getuid()
   const dir = `/tmp/bakusoku-dev-${uid}`
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -175,7 +208,6 @@ function controlPath(root) {
   if (!info.isDirectory() || info.uid !== uid || (info.mode & 0o077) !== 0) {
     throw new Error(`Emulator の制御ディレクトリを使用できません: ${dir}`)
   }
-  const projectKey = createHash('sha256').update(root).digest('hex').slice(0, 32)
   return join(dir, `${projectKey}.sock`)
 }
 
@@ -183,9 +215,19 @@ function controlPath(root) {
 function requestControl(path, stop) {
   return new Promise((resolve, reject) => {
     const client = createConnection(path)
-    client.once('connect', () => client.end(stop ? '1' : undefined))
+    client.once('connect', () => {
+      // Windows named pipes cannot half-close while waiting for the server's reply.
+      if (windows) client.write(stop ? '1' : '0')
+      else client.end(stop ? '1' : undefined)
+    })
     client.once('error', reject)
     client.once('end', resolve)
+    if (windows) {
+      client.once('data', () => {
+        client.destroy()
+        resolve()
+      })
+    }
   })
 }
 
@@ -198,6 +240,7 @@ async function openControl(path, stop) {
     client.on('error', () => client.destroy())
     client.on('data', data => {
       if (data.includes(49)) stop()
+      else if (windows && data.includes(48)) client.end('0')
     })
     client.once('end', () => {
       // A connection without a stop request is only checking for a live server.
@@ -217,14 +260,16 @@ async function openControl(path, stop) {
   } catch (error) {
     // 既存のプロセスから応答がある場合は、その制御ソケットを維持する。
     if (error.code !== 'EADDRINUSE') throw error
-    const socket = statSync(path, { throwIfNoEntry: false })
+    const socket = windows ? undefined : statSync(path, { throwIfNoEntry: false })
     try {
       await requestControl(path, false)
     } catch (probeError) {
       if (!['ENOENT', 'ECONNREFUSED'].includes(probeError.code)) throw probeError
-      const current = statSync(path, { throwIfNoEntry: false })
-      // 確認中に別のプロセスがソケットを作り直した場合に備え、確認したものと同じときだけ削除する。
-      if (current?.isSocket() && current.ino === socket?.ino) unlinkSync(path)
+      if (!windows) {
+        const current = statSync(path, { throwIfNoEntry: false })
+        // 確認中に別のプロセスがソケットを作り直した場合に備え、確認したものと同じときだけ削除する。
+        if (current?.isSocket() && current.ino === socket?.ino) unlinkSync(path)
+      }
       await listen()
       return () => closeControl(server, clients)
     }
@@ -236,7 +281,7 @@ async function openControl(path, stop) {
 /** 制御ソケットの待ち受けを止め、接続しているクライアントを閉じる。 */
 function closeControl(server, clients) {
   server.close()
-  for (const client of clients) client.end()
+  for (const client of clients) client.end(windows ? '0' : undefined)
 }
 
 /** コマンドに応じてエミュレーターと開発用プロセスを起動し、終了を管理する。 */
@@ -295,11 +340,14 @@ async function runEmulators(command, root, env) {
       abort.signal.throwIfAborted()
     }
     const pnpmPath = env.npm_config_user_agent?.startsWith('pnpm/') ? env.npm_execpath : undefined
-    const [pnpm, ...pnpmArgs] = pnpmPath && /\.[cm]?js$/.test(pnpmPath)
+    const scriptPath = pnpmPath && /\.[cm]?js$/i.test(pnpmPath)
+    const useCmd = windows && !scriptPath && !/\.exe$/i.test(pnpmPath ?? '')
+    // The cmd.exe fallback receives only fixed arguments for the two pnpm scripts.
+    const [pnpm, ...pnpmArgs] = scriptPath
       ? [process.execPath, pnpmPath]
-      : [pnpmPath || 'pnpm']
+      : useCmd ? ['cmd.exe', '/d', '/c', 'pnpm'] : [pnpmPath || 'pnpm']
     if (watch) {
-      workers.push(launch(pnpm, [...pnpmArgs, '--dir', join(root, 'functions'), 'build:watch'], {
+      workers.push(launch(pnpm, [...pnpmArgs, '--dir', 'functions', 'build:watch'], {
         label: 'functions',
         stopping: abort.signal,
       })
@@ -364,7 +412,8 @@ async function main(args) {
     const job = start('firebase', ['functions:shell', `--project=${env.NUXT_PUBLIC_FIREBASE_PROJECT_ID}`], { root, env })
     /** 終了シグナルを Functions シェルに転送する。 */
     const forward = () => job.interrupt()
-    process.on('SIGINT', forward)
+    // Windows sends terminal Ctrl+C to both attached processes.
+    if (!windows) process.on('SIGINT', forward)
     process.on('SIGTERM', forward)
     try {
       const result = await job.done

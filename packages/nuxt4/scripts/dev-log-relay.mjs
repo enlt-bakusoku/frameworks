@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -8,8 +9,8 @@ const CONNECTION_TIMEOUT_MS = 10_000
 
 /** 子プロセスの出力を Nuxt へ渡し、接続できない場合は端末への出力に戻す。 */
 export async function openDevLogRelay(writeToTerminal) {
-  const directory = await mkdtemp('/tmp/bakusoku-logs-')
-  const path = join(directory, 'logs.sock')
+  const directory = process.platform === 'win32' ? undefined : await mkdtemp('/tmp/bakusoku-logs-')
+  const path = directory ? join(directory, 'logs.sock') : '\\\\.\\pipe\\bakusoku-logs-' + randomUUID()
   const queued = []
   let connection
   let forwarding = false
@@ -63,7 +64,7 @@ export async function openDevLogRelay(writeToTerminal) {
       })
     })
   } catch (error) {
-    await rm(directory, { recursive: true, force: true })
+    if (directory) await rm(directory, { recursive: true, force: true })
     throw error
   }
 
@@ -90,7 +91,7 @@ export async function openDevLogRelay(writeToTerminal) {
       socket?.destroy()
       await new Promise(resolve => server.close(resolve))
       flushToTerminal()
-      await rm(directory, { recursive: true, force: true })
+      if (directory) await rm(directory, { recursive: true, force: true })
     },
   }
 }

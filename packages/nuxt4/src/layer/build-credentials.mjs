@@ -1,4 +1,6 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { useNuxt } from '@nuxt/kit'
 
 /** Include VueFire's Admin plugins in SSR builds; runtime uses Cloud Run ADC. */
@@ -9,7 +11,9 @@ export function prepareBuildCredentials(nuxt = useNuxt()) {
     return
   }
 
-  const credentials = '/tmp/dummy.json'
+  const tempDir = tmpdir()
+  const credentials = join(tempDir, 'dummy.json')
+  mkdirSync(tempDir, { recursive: true })
   try {
     writeFileSync(credentials, '{}\n', { flag: 'wx' })
   }
@@ -18,7 +22,7 @@ export function prepareBuildCredentials(nuxt = useNuxt()) {
   }
 
   process.env.GOOGLE_APPLICATION_CREDENTIALS = credentials
-  console.info('[@enlt-bakusoku/nuxt4] GOOGLE_APPLICATION_CREDENTIALS が未設定のため、ビルドに /tmp/dummy.json を使用します。')
+  console.info(`[@enlt-bakusoku/nuxt4] GOOGLE_APPLICATION_CREDENTIALS が未設定のため、ビルドに ${credentials} を使用します。`)
 
   /** ビルド用の仮の認証情報を指している環境変数を解除する。 */
   const restore = () => {

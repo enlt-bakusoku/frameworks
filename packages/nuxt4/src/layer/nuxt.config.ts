@@ -56,6 +56,14 @@ export default defineNuxtConfig({
     },
   ],
 
+  nitro: {
+    commonJS: {
+      // Node.js 24 の名前空間には module.exports も含まれるため、
+      // Firebase Admin が使う jsonwebtoken は default から verify を取得する。
+      requireReturnsDefault: (id: string) => id === 'jsonwebtoken' ? 'preferred' : 'auto',
+    },
+  },
+
   vuefire: {
     auth: {
       enabled: true,

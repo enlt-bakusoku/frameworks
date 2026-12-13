@@ -19,6 +19,15 @@ export async function assertTasksAdmin(event: H3Event) {
   return assertSessionAdmin(event)
 }
 
+/** マイグレーションを操作できる管理者であることを確認する。 */
+export async function assertMigrationsAdmin(event: H3Event) {
+  const admin = await assertTasksAdmin(event)
+  if (!admin.canRunMigrations) {
+    throw createError({ statusCode: 403, message: 'マイグレーション実行権限が必要です。' })
+  }
+  return admin
+}
+
 /** タスク実行時の例外を API の HTTP エラーに変換する。 */
 export function rethrowExecutionError(error: unknown): never {
   if (isHttpError(error)) {

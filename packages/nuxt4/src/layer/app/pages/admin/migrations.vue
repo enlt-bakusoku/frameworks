@@ -9,7 +9,7 @@
       title="マイグレーション計画が停止しました"
       :description="`${migrationPlan.recovery.migrationId}（${migrationPlan.recovery.direction === 'down' ? 'ロールバック' : '実行'}）`"
     >
-      <template #actions>
+      <template v-if="canRunMigrations" #actions>
         <UButton color="warning" variant="outline" :disabled="!catalogReady || !!acting" @click="recoveryOpen = true">
           復旧する
         </UButton>
@@ -65,7 +65,7 @@
             </template>
             <template #actions-cell="{ row }">
               <UButton
-                v-if="row.index > applied.head"
+                v-if="canRunMigrations && row.index > applied.head"
                 size="xs"
                 :disabled="!canMove"
                 @click="askMove('up', row.index)"
@@ -73,7 +73,7 @@
                 実行
               </UButton>
               <UButton
-                v-else-if="row.index > applied.lastIrreversibleIndex"
+                v-else-if="canRunMigrations && row.index > applied.lastIrreversibleIndex"
                 size="xs"
                 color="neutral"
                 variant="outline"
@@ -91,6 +91,7 @@
           :loading="loading && !historyReady"
           subject-label="マイグレーション名"
           :acting="acting"
+          :can-cancel="canRunMigrations"
           @cancel="cancelExecution"
         />
 
@@ -106,7 +107,7 @@
         </div>
       </template>
     </UModal>
-    <UModal v-if="migrationPlan?.recovery" v-model:open="recoveryOpen" title="停止したマイグレーション計画の復旧">
+    <UModal v-if="canRunMigrations && migrationPlan?.recovery" v-model:open="recoveryOpen" title="停止したマイグレーション計画の復旧">
       <template #description>
         <p class="break-all">{{ migrationPlan.recovery.migrationId }}（実行ID {{ migrationPlan.executionId }}）</p>
         <p v-if="migrationPlan.recovery.requiresOutcome" class="mt-2">
@@ -172,6 +173,7 @@ const acting = ref('')
 const error = ref('')
 const notice = ref('')
 const catalogReady = ref(false)
+const canRunMigrations = ref(false)
 const historyReady = ref(false)
 const migrations = ref<MigrationItem[]>([])
 const executions = ref<ExecutionRow[]>([])
@@ -219,10 +221,11 @@ const applied = computed(() => {
 
 const headId = computed(() => migrations.value[applied.value.head]?.id ?? '')
 const canMove = computed(() => (
-  catalogReady.value && !loading.value && !acting.value && !migrationPlan.value && !applied.value.broken && !applied.value.running
+  canRunMigrations.value && catalogReady.value && !loading.value && !acting.value && !migrationPlan.value && !applied.value.broken && !applied.value.running
 ))
 
 const canConfirmMove = computed(() => {
+  if (!canRunMigrations.value) return false
   if (canMove.value) return true
   const plan = migrationPlan.value
   const request = lastRequest.value
@@ -232,6 +235,7 @@ const canConfirmMove = computed(() => {
 })
 
 const moveHint = computed(() => {
+  if (catalogReady.value && !canRunMigrations.value) return '操作するにはマイグレーション実行権限が必要です。'
   if (migrationPlan.value?.recovery) return ''
   if (applied.value.broken) return '適用順が崩れています。先頭から連続した状態だけ移動できます。'
   if (applied.value.running) return '実行中のマイグレーションがあるため、移動できません。'
@@ -313,12 +317,13 @@ async function readMigrations(background: boolean, isCurrent: () => boolean) {
     error.value = ''
   }
   const [catalogResult, historyResult] = await Promise.allSettled([
-    $fetch<{ data?: { migrations?: MigrationItem[], migrationStatesAvailable?: boolean, migrationPlan?: MigrationPlanStatus | null } }>('/api/tasks'),
+    $fetch<{ data?: { canRunMigrations?: boolean, migrations?: MigrationItem[], migrationStatesAvailable?: boolean, migrationPlan?: MigrationPlanStatus | null } }>('/api/tasks'),
     $fetch<{ data?: ExecutionRow[] }>('/api/tasks/executions', { query: { kind: 'migration' } }),
   ])
   if (!isCurrent()) return
 
   const catalog = catalogResult.status === 'fulfilled' ? catalogResult.value.data : undefined
+  canRunMigrations.value = catalog?.canRunMigrations === true
   const statesAvailable = catalog !== undefined && catalog.migrationStatesAvailable !== false
   catalogReady.value = statesAvailable
   if (statesAvailable) {
@@ -423,7 +428,7 @@ async function confirmMove() {
 /** 確認した適用状態を API に送り、停止した計画を終了する。 */
 async function confirmRecovery(applied?: boolean) {
   const plan = migrationPlan.value
-  if (!catalogReady.value || !plan?.recovery || acting.value) return
+  if (!canRunMigrations.value || !catalogReady.value || !plan?.recovery || acting.value) return
   acting.value = 'recovery'
   error.value = ''
   notice.value = ''
@@ -449,6 +454,7 @@ async function confirmRecovery(applied?: boolean) {
 
 /** 指定した実行の取り消しを API に依頼し、画面を更新する。 */
 async function cancelExecution(id: string) {
+  if (!canRunMigrations.value) return
   acting.value = id
   error.value = ''
   try {

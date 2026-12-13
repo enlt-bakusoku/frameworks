@@ -74,7 +74,7 @@
       <template #actions-cell="{ row }">
         <div class="flex justify-end">
           <UButton
-            v-if="row.original.status === 'pending' || row.original.status === 'accepted'"
+            v-if="canCancel && (row.original.status === 'pending' || row.original.status === 'accepted')"
             size="xs"
             color="neutral"
             variant="outline"
@@ -99,10 +99,12 @@ const props = withDefaults(defineProps<{
   subjectLabel: string
   showSubject?: boolean
   showSchedule?: boolean
+  canCancel?: boolean
   acting: string
 }>(), {
   showSubject: true,
   showSchedule: false,
+  canCancel: true,
 })
 
 const emit = defineEmits<{

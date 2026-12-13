@@ -4,7 +4,7 @@ import { assertTasksAdmin } from '../../utils/tasks-gateway'
 
 /** 管理画面で利用するタスクやマイグレーションの情報を返す。 */
 export default defineEventHandler(async (event) => {
-  await assertTasksAdmin(event)
+  const admin = await assertTasksAdmin(event)
   const catalog = tasksCatalog() as {
     tasks?: readonly TaskCatalogEntry[]
     migrations?: readonly MigrationCatalogEntry[]
@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     data: {
+      canRunMigrations: admin.canRunMigrations,
       latestAvailable,
       migrationStatesAvailable,
       migrationPlan,

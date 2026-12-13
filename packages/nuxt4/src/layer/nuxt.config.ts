@@ -14,12 +14,24 @@
  * ```
  */
 // @ts-nocheck
+import { useNuxt } from '@nuxt/kit'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { prepareBuildCredentials } from './build-credentials.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
+const sessionHandler = join(root, 'server/api/__session.post.ts')
+const sessionPlugin = join(root, 'app/plugins/session-cookie.client.ts')
+
+function replaceSessionHandler(nuxt) {
+  nuxt.options.serverHandlers = nuxt.options.serverHandlers.map((handler) => {
+    if (typeof handler.handler !== 'string' || !handler.handler.includes('api.session-verification')) {
+      return handler
+    }
+    return { ...handler, handler: sessionHandler, method: 'post' }
+  })
+}
 
 /** 環境変数からタスク機能を有効にするか判定する。 */
 function resolveTasksEnabled() {
@@ -34,6 +46,19 @@ export default defineNuxtConfig({
 
   hooks: {
     'modules:before': prepareBuildCredentials,
+    'modules:done'() {
+      // Nuxt 4.6 は ready より前に Nitro のハンドラを収集する。
+      replaceSessionHandler(useNuxt())
+    },
+    ready: replaceSessionHandler,
+    // ALPHA_FRAMEWORK-67: VueFire 修正後は、差し替え設定と自前実装を一緒に外す。
+    'app:resolve'(app) {
+      app.plugins = app.plugins
+        .filter((plugin) => plugin.src !== sessionPlugin)
+        .map((plugin) => plugin.src.includes('plugin-mint-cookie.client')
+          ? { ...plugin, src: sessionPlugin }
+          : plugin)
+    },
   },
 
   modules: [
@@ -57,6 +82,8 @@ export default defineNuxtConfig({
   ],
 
   nitro: {
+    // VueFire がセッションを有効にした場合にだけ上の hook から登録する。
+    ignore: [sessionHandler],
     commonJS: {
       // Node.js 24 の名前空間には module.exports も含まれるため、
       // Firebase Admin が使う jsonwebtoken は default から verify を取得する。

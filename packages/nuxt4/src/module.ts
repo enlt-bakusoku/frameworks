@@ -67,6 +67,10 @@ export default defineNuxtModule<BakusokuModuleOptions>({
   defaults: {},
   /** Nuxt レイヤーと機能オプションを読み込み、必要な設定とフックを登録する。 */
   async setup(options, nuxt) {
+    if (nuxt.options.nitro.preset === 'firebase') {
+      // Keep Vue's server-renderer in the Firebase artifact instead of tracing a pnpm-relative entry.
+      nuxt.options.experimental.externalVue = false
+    }
     const logSocket = process.env.BAKUSOKU_DEV_LOG_SOCKET
     if (nuxt.options.dev && logSocket) {
       nuxt.hook('close', receiveDevLogs(logSocket))

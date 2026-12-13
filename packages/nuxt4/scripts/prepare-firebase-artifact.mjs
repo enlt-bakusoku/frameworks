@@ -36,7 +36,7 @@ copyFileSync(resolve(root, 'pnpm-lock.yaml'), resolve(serverDir, 'pnpm-lock.yaml
 for (const name of ['package-lock.json', 'yarn.lock']) {
   rmSync(resolve(serverDir, name), { force: true })
 }
-execFileSync('pnpm', ['install', '--lockfile-only', '--ignore-scripts', '--prefer-offline', '--no-frozen-lockfile'], {
+execFileSync('pnpm', ['install', '--ignore-workspace', '--lockfile-only', '--ignore-scripts', '--prefer-offline', '--no-frozen-lockfile'], {
   cwd: serverDir,
   stdio: 'inherit',
 })

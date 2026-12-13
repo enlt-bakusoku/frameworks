@@ -11,14 +11,15 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
 } from 'firebase/auth'
-import type { User } from 'firebase/auth'
+import type { User, UserCredential } from 'firebase/auth'
 import type { ActionCodeSettings } from 'firebase/auth'
 import type { FirebaseApp } from 'firebase/app'
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore'
 import { useFirebaseAuth } from 'vuefire'
 import { mapAuthError } from '../utils/map-auth-error'
 import { withFirestoreDebug } from '../utils/debug-firestore'
 import { resolveFirestore } from '../utils/resolve-firestore'
+import { createOwnProfile } from '../utils/create-own-profile'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useNuxtApp } from 'nuxt/app'
@@ -43,6 +44,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
   const user = ref<BakusokuAuthProfile | null>(null)
   // エラー情報
   const error = ref<string | null>(null)
+  let activeSignIns = 0
 
   // VueFireのuseFirebaseAuth()取得（server は $firebaseAuth を fetchUserData で参照）
   const firebaseAuth = import.meta.client ? useFirebaseAuth() : null
@@ -71,6 +73,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
       error.value = null
       return null
     }
+    if (activeSignIns > 0) return user.value
 
     // ユーザー情報がStoreされていない場合は取得
     const needsFetch = !user.value || user.value.uid !== firebaseUser.uid
@@ -88,7 +91,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
    * @param uid ユーザーID
    * @returns 
    */
-  const fetchUserData = async (uid: string) => {
+  const fetchUserData = async (uid: string, strict = false) => {
     const side = import.meta.client ? 'client' : 'server'
     const nuxtApp = useNuxtApp()
     const authFromNuxt = nuxtApp.$firebaseAuth as
@@ -107,7 +110,8 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
     // firestoreが初期化されていない場合は処理を中断
     if (!firestore) {
       logger.warn('firestore missing, abort fetchUserData', { side, uid })
-      return
+      if (strict) throw new Error('Firestoreが初期化されていません。')
+      return null
     }
 
     // ID トークン取得可否（Firestore に request.auth が載るかの目安）
@@ -119,6 +123,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
         logger.debug('getIdToken ok', { side, ms: Date.now() - tokenStartedAt })
       } catch (tokenErr) {
         logger.warn('getIdToken failed', { side, tokenErr })
+        if (strict) throw tokenErr
       }
     } else {
       logger.warn('no Auth currentUser before getDoc', {
@@ -142,10 +147,19 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
         ms: Date.now() - startedAt,
         exists: userDoc.exists(),
       })
+      if (firebaseAuth && firebaseAuth.currentUser?.uid !== uid) {
+        if (strict) throw new Error('ログイン中のユーザーが変わりました。')
+        return null
+      }
       if (userDoc.exists()) {
         user.value = { ...userDoc.data(), uid } as BakusokuAuthProfile
+        error.value = null
+        return user.value
       } else {
-        error.value = 'ユーザー情報が見つかりません。管理者に連絡してください。'
+        if (!strict && activeSignIns === 0) {
+          user.value = null
+          error.value = 'ユーザー情報が見つかりません。管理者に連絡してください。'
+        }
       }
     } catch (err) {
       const e = err as { code?: string; message?: string }
@@ -156,10 +170,24 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
         code: e?.code,
         message: e?.message,
       })
-      error.value = 'ユーザー情報の取得に失敗しました。'
+      if (strict) throw err
+      if (activeSignIns === 0 && (!firebaseAuth || firebaseAuth.currentUser?.uid === uid)) {
+        error.value = 'ユーザー情報の取得に失敗しました。'
+      }
     }
 
-    return user.value
+    return null
+  }
+
+  const signInAndEstablish = async (signIn: () => Promise<UserCredential>) => {
+    activeSignIns++
+    try {
+      const credential = await signIn()
+      await establishSession(credential.user)
+      return credential.user
+    } finally {
+      activeSignIns--
+    }
   }
 
   /**
@@ -173,9 +201,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
     error.value = null
 
     try {
-      const userCredential = await signInWithEmailAndPassword(firebaseAuth, email, password)
-      await establishSession(userCredential.user)
-      return userCredential.user
+      return await signInAndEstablish(() => signInWithEmailAndPassword(firebaseAuth, email, password))
     } catch (err: unknown) {
       const errorMessage = mapAuthError(err as { code?: string }, 'ログインに失敗しました。', {
         'auth/user-not-found': 'ユーザーが見つかりません。',
@@ -202,11 +228,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
 
     try {
       const provider = new GoogleAuthProvider()
-      const userCredential = await signInWithPopup(firebaseAuth, provider)
-      const firebaseUser = userCredential.user
-
-      await establishSession(firebaseUser)
-      return firebaseUser
+      return await signInAndEstablish(() => signInWithPopup(firebaseAuth, provider))
     } catch (err: unknown) {
       const errorMessage = mapAuthError(err as { code?: string }, 'Googleログインに失敗しました。', {
         'auth/popup-closed-by-user': 'ログインがキャンセルされました。',
@@ -356,14 +378,13 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
         throw new Error('無効なメールリンクです。')
       }
 
-      const userCredential = await signInWithEmailLink(firebaseAuth, emailToUse, linkToUse)
+      const firebaseUser = await signInAndEstablish(() => signInWithEmailLink(firebaseAuth, emailToUse, linkToUse))
 
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('emailForSignIn')
       }
 
-      await establishSession(userCredential.user)
-      return userCredential.user
+      return firebaseUser
     } catch (err: unknown) {
       const errorMessage = mapAuthError(
         err as { code?: string },
@@ -399,42 +420,24 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
       throw new Error('確認メールを送信しました。メールのリンクを開いてからログインしてください。')
     }
 
-    await fetchUserData(firebaseUser.uid)
-    if (!user.value) {
-      await createOwnProfile(firebaseUser)
-      await fetchUserData(firebaseUser.uid)
+    let profile = await fetchUserData(firebaseUser.uid, true)
+    if (!profile) {
+      if (!firestore) throw new Error('Firestoreが初期化されていません。')
+      await withFirestoreDebug('createProfile', `users/${firebaseUser.uid}`, () => createOwnProfile(firestore, firebaseUser))
+      profile = await fetchUserData(firebaseUser.uid, true)
     }
-    if (!user.value) {
+    if (!profile) {
       await signOut(firebaseAuth)
       throw new Error('ユーザー情報が見つかりません。管理者に連絡してください。')
     }
-    if (user.value.disabled === true || user.value.deletionPending === true) {
-      const message = user.value.deletionPending === true
+    if (profile.disabled === true || profile.deletionPending === true) {
+      const message = profile.deletionPending === true
         ? 'このユーザーは削除待ちです。'
         : 'このアカウントは無効化されています。'
       await signOut(firebaseAuth)
       user.value = null
       throw new Error(message)
     }
-  }
-
-  /** 確認済みの本人に、ルールが許す項目だけのプロフィールを作る。 */
-  const createOwnProfile = async (firebaseUser: User) => {
-    if (!firestore) throw new Error('Firestoreが初期化されていません。')
-    const email = firebaseUser.email ?? ''
-    if (!email) throw new Error('メールアドレスのないアカウントではプロフィールを作成できません。')
-    await withFirestoreDebug(
-      'setDoc',
-      `users/${firebaseUser.uid}`,
-      () => setDoc(doc(firestore, 'users', firebaseUser.uid), {
-        uid: firebaseUser.uid,
-        displayName: firebaseUser.displayName?.trim() || email,
-        email,
-        role: 'user',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }),
-    )
   }
 
   /**

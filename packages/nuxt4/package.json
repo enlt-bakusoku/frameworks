@@ -69,7 +69,7 @@
   "dependencies": {
     "@enlt-bakusoku/functions": "workspace:*",
     "@nuxt/kit": "^4.6.0",
-    "@pinia/nuxt": "^0.11.3",
+    "@pinia/nuxt": "^1.0.3",
     "firebase-admin": "^13.6.0",
     "h3": "^1.15.11"
   },
@@ -93,7 +93,7 @@
     "firebase": "^12.8.0",
     "nuxt": "^4.6.0",
     "nuxt-vuefire": "1.1.0",
-    "pinia": "^3.0.4",
+    "pinia": "^4.1.0",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
     "unbuild": "^3.6.1",
@@ -109,7 +109,7 @@
     "firebase": "^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0",
     "nuxt": "^4.2.0",
     "nuxt-vuefire": "^1.1.0",
-    "pinia": "^3.0.0",
+    "pinia": "^4.1.0",
     "vue": "^3.5.0",
     "vuefire": ">=3.2.2",
     "zod": "^4.0.0"

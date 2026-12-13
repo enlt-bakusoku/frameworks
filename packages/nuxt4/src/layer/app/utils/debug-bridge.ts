@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 import { useRoute, useRuntimeConfig } from 'nuxt/app'
+import type { Pinia } from 'pinia'
 import { useFirebaseAuth } from 'vuefire'
 import type {
   DebugErrorEntry,
@@ -81,12 +82,12 @@ function formatConfigValue(value: unknown): string {
  * 操作中アプリのデバッグ状態を DevTools iframe から読むための橋。
  * ストアはホスト側の Pinia に残し、スナップショットだけを渡す。
  */
-export function createBakusokuDebugBridge(): BakusokuDebugBridge {
+export function createBakusokuDebugBridge(pinia: Pinia): BakusokuDebugBridge {
   const route = useRoute()
   const runtimeConfig = useRuntimeConfig()
-  const debugStore = useBakusokuDebugStore()
-  const authStore = useBakusokuAuthStore()
-  const dateTimeStore = useBakusokuDateTimeStore()
+  const debugStore = useBakusokuDebugStore(pinia)
+  const authStore = useBakusokuAuthStore(pinia)
+  const dateTimeStore = useBakusokuDateTimeStore(pinia)
   const firebaseAuth = import.meta.client ? useFirebaseAuth() : null
 
   const listeners = new Set<() => void>()

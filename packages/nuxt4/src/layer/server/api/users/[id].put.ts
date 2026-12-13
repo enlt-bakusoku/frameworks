@@ -1,5 +1,5 @@
 import { getAdminAuth, getAdminFirestore } from '../../utils/firebase-admin'
-import { assertUserAdmin } from '../../utils/admin-access'
+import { assertCanManageMigrationAdmin, assertUserAdmin } from '../../utils/admin-access'
 import { useBakusokuServerLogger } from '../../utils/logger'
 import { assertRetainsActiveAdmin, revokeAuthUser, userMutationError } from '../../utils/user-mutations'
 import type { UpdateRequest } from 'firebase-admin/auth'
@@ -19,7 +19,7 @@ import {
  */
 export default defineEventHandler(async event => {
   assertMethod(event, 'PUT')
-  await assertUserAdmin(event)
+  const admin = await assertUserAdmin(event)
   const logger = useBakusokuServerLogger('users-api')
 
   const uid = getRouterParam(event, 'id')
@@ -60,14 +60,18 @@ export default defineEventHandler(async event => {
 
     let authChanged = false
     if (Object.keys(authUpdate).length > 0) {
-      assertEditableProfile(await profile.get())
+      const snapshot = await profile.get()
+      assertEditableProfile(snapshot)
+      assertCanManageMigrationAdmin(admin, snapshot)
       await auth.updateUser(uid, authUpdate)
       authChanged = true
     }
     try {
       // プロフィールを読み直し、同時更新の後でも Auth の現在値を反映する。
       await db.runTransaction(async (tx) => {
-        assertEditableProfile(await tx.get(profile))
+        const snapshot = await tx.get(profile)
+        assertEditableProfile(snapshot)
+        assertCanManageMigrationAdmin(admin, snapshot)
         const current = await auth.getUser(uid)
         tx.update(profile, {
           updatedAt: FieldValue.serverTimestamp(),

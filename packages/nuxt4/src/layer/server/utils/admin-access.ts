@@ -28,5 +28,15 @@ async function assertAdmin(credential: string | undefined, verify: (value: strin
   if (profile?.role !== 'admin' || profile.disabled === true) {
     throw createError({ statusCode: 403, message: '管理者だけが操作できます。' })
   }
-  return { uid }
+  return { uid, canRunMigrations: profile.canRunMigrations === true }
+}
+
+/** マイグレーション権限を持つアカウントの管理を同じ権限の管理者に限定する。 */
+export function assertCanManageMigrationAdmin(
+  admin: { canRunMigrations: boolean },
+  profile: { get(field: string): unknown },
+) {
+  if (profile.get('canRunMigrations') === true && !admin.canRunMigrations) {
+    throw createError({ statusCode: 403, message: 'このユーザーを変更するにはマイグレーション実行権限が必要です。' })
+  }
 }

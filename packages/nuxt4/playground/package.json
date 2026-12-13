@@ -19,7 +19,7 @@
   "dependencies": {
     "@enlt-bakusoku/functions": "workspace:*",
     "@enlt-bakusoku/nuxt4": "workspace:*",
-    "@nuxt/ui": "4.10.0",
+    "@nuxt/ui": "4.13.2",
     "@pinia/nuxt": "^1.0.3",
     "firebase": "12.8.0",
     "firebase-admin": "^13.10.0",

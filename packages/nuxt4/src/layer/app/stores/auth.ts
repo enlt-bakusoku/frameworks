@@ -45,6 +45,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
   // エラー情報
   const error = ref<string | null>(null)
   let activeSignIns = 0
+  const nuxtApp = useNuxtApp()
 
   // VueFireのuseFirebaseAuth()取得（server は $firebaseAuth を fetchUserData で参照）
   const firebaseAuth = import.meta.client ? useFirebaseAuth() : null
@@ -53,7 +54,7 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
 
   logger.debug('firestore ready', {
     side: import.meta.client ? 'client' : 'server',
-    appName: (useNuxtApp().$firebaseApp as FirebaseApp | undefined)?.name ?? null,
+    appName: (nuxtApp.$firebaseApp as FirebaseApp | undefined)?.name ?? null,
     hasFirestore: !!firestore,
   })
 
@@ -62,7 +63,10 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
    * auth-init プラグインから呼ばれる。middleware からは呼ばない。
    */
   const setupAuthentication = async (firebaseUser: { uid: string } | null) => {
-    // Firebase認証ユーザーを取得（同期）
+    if (!import.meta.client && firebaseUser && user.value && user.value.uid !== firebaseUser.uid) {
+      throw new Error('ログイン中のユーザーと表示中のユーザーが一致しません。')
+    }
+
     logger.debug('setupAuthentication start', {
       hasFirebaseUser: !!firebaseUser,
       hasUser: !!user.value,
@@ -93,7 +97,6 @@ export const useBakusokuAuthStore = defineStore('bakusoku-auth', () => {
    */
   const fetchUserData = async (uid: string, strict = false) => {
     const side = import.meta.client ? 'client' : 'server'
-    const nuxtApp = useNuxtApp()
     const authFromNuxt = nuxtApp.$firebaseAuth as
       | { currentUser?: { uid?: string; getIdToken?: () => Promise<string> } | null }
       | undefined

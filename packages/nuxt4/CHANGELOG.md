@@ -1,5 +1,13 @@
 # Changelog — @enlt-bakusoku/nuxt4
 
+## [2.1.2-rc1] - 2026-12-13
+
+- マイグレーションの実行・復旧・取り消しに専用の権限を適用した。（ALPHA_FRAMEWORK-58）
+- セッション Cookie 更新時の ID トークン再取得が連鎖しないようにした。（ALPHA_FRAMEWORK-67）
+- デバッグプラグインが Pinia の初期化を待つようにした。
+- 開発用の Nuxt UI を 4.13.2 に更新した。（ALPHA_FRAMEWORK-53）
+
+
 ## [2.1.1]
 
 - Windows でも Nuxt のビルド用ダミー認証ファイルを作成できるようにした。（ALPHA_FRAMEWORK-69）

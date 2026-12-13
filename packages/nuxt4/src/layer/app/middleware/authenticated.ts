@@ -1,4 +1,5 @@
-import { defineNuxtRouteMiddleware, navigateTo } from 'nuxt/app'
+import { defineNuxtRouteMiddleware, navigateTo, useNuxtApp } from 'nuxt/app'
+import type { Pinia } from 'pinia'
 
 /**
  * authenticated — 未認証なら /login
@@ -7,7 +8,7 @@ import { defineNuxtRouteMiddleware, navigateTo } from 'nuxt/app'
  * ここではストアの結果だけを見る。
  */
 export default defineNuxtRouteMiddleware(to => {
-  const auth = useBakusokuAuthStore()
+  const auth = useBakusokuAuthStore(useNuxtApp().$pinia as Pinia)
 
   const profile = auth.user
   if (!profile || profile.disabled === true || profile.deletionPending === true) {

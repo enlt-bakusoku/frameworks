@@ -600,12 +600,15 @@ export async function continueMigrationPlan(
  * 最初の開始が確定する前だけ取り消す。
  * 開始と取消は同じ文書のトランザクションで先に確定した側を採用する。
  */
-export async function cancelExecution(executionId: string): Promise<boolean> {
+export async function cancelExecution(
+  executionId: string,
+  { allowMigration = true }: { allowMigration?: boolean } = {},
+): Promise<boolean> {
   const db = getFirestore();
   const ref = executionRef(db, executionId);
   const target = await db.runTransaction(async (tx) => {
     const record = (await tx.get(ref)).data() as ExecutionRecord | undefined;
-    if (!record) {
+    if (!record || (!allowMigration && record.request.payload.kind === 'migration')) {
       return null;
     }
     if (record.status === 'cancelled') {

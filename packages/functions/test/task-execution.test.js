@@ -140,7 +140,7 @@ test('a delivery received after cancellation never calls the handler', async () 
   let payload;
   deliver = async (value) => { payload = value; };
   await enqueueExecution(input);
-  assert.equal(await cancelExecution(input.executionId), true);
+  assert.equal(await cancelExecution(input.executionId, { allowMigration: false }), true);
   await worker(async () => assert.fail('cancelled task executed'))(payload);
   assert.equal(ledger(input.executionId).status, 'cancelled');
   assert.equal(ledger(input.executionId).attempts, 0);
@@ -428,7 +428,9 @@ test('a failed initial enqueue can be retried with its reserved plan or cancelle
   assert.deepEqual(await enqueueMigration(apply), {
     executionId: 'pending-plan', status: 'accepted', steps: ['001-a', '002-b'],
   });
-  assert.equal(await cancelExecution('pending-plan'), true);
+  assert.equal(await cancelExecution('pending-plan', { allowMigration: false }), false);
+  assert.equal(ledger('pending-plan').status, 'accepted');
+  assert.equal(await cancelExecution('pending-plan', { allowMigration: true }), true);
   assert.equal((await enqueueMigration(alternative)).status, 'accepted');
 });
 

@@ -44,14 +44,15 @@ export default defineEventHandler(async event => {
   if (administrator) await assertUserAdmin(event)
 
   const issuedUid = randomUUID()
-  let uid = issuedUid
+  let uid: string = issuedUid
   try {
     const auth = getAdminAuth()
     const db = getAdminFirestore()
     const resolved = await resolveRegistrationUid(auth, db, issuedUid, validatedData, role, administrator)
     uid = resolved.uid
     const userRef = db.collection('users').doc(uid)
-    const { password: _password, ...userData } = validatedData
+    const { password: _password, canRunMigrations: _canRunMigrations, ...userData } =
+      validatedData as typeof validatedData & { canRunMigrations?: unknown }
 
     try {
       await userRef.create({
@@ -148,7 +149,7 @@ async function adoptUnverifiedPasswordAccount(
     throw verifiedAccountNeedsLogin()
   }
   if (!isRecoverableAuthOrphan(existing)) throw emailAlreadyUsed()
-  if (profile.exists && profile.get('role') !== 'user') throw emailAlreadyUsed()
+  if (profile.exists && (profile.get('role') !== 'user' || profile.get('canRunMigrations') === true)) throw emailAlreadyUsed()
   if (profile.exists) {
     await profileRef.update({
       displayName: data.displayName,
@@ -179,6 +180,7 @@ async function recoverProfileWithoutAuth(
   const linked = await findAuthUser(auth, profileUid)
   const snapshot = await profile.get()
   if (!snapshot.exists) return null
+  if (snapshot.get('canRunMigrations') === true) throw emailAlreadyUsed()
 
   if (snapshot.get('deletionPending') === true) {
     if (linked) throw deletionPendingError()

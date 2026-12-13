@@ -3,6 +3,7 @@ import { Socket } from 'node:net'
 import { FieldValue } from 'firebase-admin/firestore'
 import { createEvent } from 'h3'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   createUserSchema,
   updateUserSchema,
@@ -28,7 +29,10 @@ const sdk = vi.hoisted(() => ({
   revokeRefreshTokens: vi.fn(),
 }))
 
-vi.mock('#bakusoku/user-schemas', () => ({ createUserSchema, updateUserSchema }))
+vi.mock('#bakusoku/user-schemas', () => ({
+  createUserSchema: createUserSchema.extend({ canRunMigrations: z.boolean().optional() }),
+  updateUserSchema: updateUserSchema.extend({ canRunMigrations: z.boolean().optional() }),
+}))
 vi.mock('../src/layer/server/utils/firebase-admin', () => ({
   getAdminAuth: () => sdk,
   getAdminFirestore: () => ({
@@ -186,6 +190,29 @@ it('rejects revoked credentials and disabled administrators', async () => {
   await expect(deleteUser(eventFor('DELETE', undefined, 'disabled-token'))).rejects.toMatchObject({ statusCode: 403 })
   expect(sdk.deleteUser).not.toHaveBeenCalled()
   expect(sdk.deleteProfile).not.toHaveBeenCalled()
+})
+
+it('prevents ordinary administrators from changing the credentials or deleting a migration administrator', async () => {
+  profiles.set('target-user', { role: 'admin', canRunMigrations: true })
+  sdk.getProfile.mockResolvedValue({ data: () => ({ role: 'admin' }) })
+
+  for (const body of [{ password: 'replacement-password' }, { email: 'changed@example.test' }]) {
+    await expect(updateUser(eventFor('PUT', body, 'admin-token'))).rejects.toMatchObject({ statusCode: 403 })
+  }
+  await expect(deleteUser(eventFor('DELETE', undefined, 'admin-token'))).rejects.toMatchObject({ statusCode: 403 })
+  expect(sdk.updateUser).not.toHaveBeenCalled()
+  expect(sdk.updateProfile).not.toHaveBeenCalled()
+  expect(sdk.deleteUser).not.toHaveBeenCalled()
+})
+
+it('does not grant migration permission through custom registration or update schemas', async () => {
+  sdk.getProfile.mockResolvedValue({ data: () => ({ role: 'admin' }) })
+  const { uid } = await createUser(eventFor('POST', {
+    ...registration, role: 'admin', canRunMigrations: true,
+  }, 'admin-token'))
+  await updateUser(eventFor('PUT', { canRunMigrations: true }, 'admin-token'))
+  expect(profiles.get(uid)).not.toHaveProperty('canRunMigrations')
+  expect(profiles.get('target-user')).not.toHaveProperty('canRunMigrations')
 })
 
 it('lets a verified administrator create, update and delete users', async () => {

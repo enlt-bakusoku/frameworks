@@ -1,5 +1,5 @@
 import { getAdminAuth, getAdminFirestore } from '../../utils/firebase-admin'
-import { assertUserAdmin } from '../../utils/admin-access'
+import { assertCanManageMigrationAdmin, assertUserAdmin } from '../../utils/admin-access'
 import { useBakusokuServerLogger } from '../../utils/logger'
 import { assertRetainsActiveAdmin, removeAuthUser, revokeAuthUser, userMutationError } from '../../utils/user-mutations'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -15,7 +15,7 @@ import {
  */
 export default defineEventHandler(async event => {
   assertMethod(event, 'DELETE')
-  await assertUserAdmin(event)
+  const admin = await assertUserAdmin(event)
   const logger = useBakusokuServerLogger('users-api')
 
   const uid = getRouterParam(event, 'id')
@@ -32,6 +32,7 @@ export default defineEventHandler(async event => {
     // Auth の削除が失敗しても再試行できるよう、権限を外したプロフィールを残す。
     await db.runTransaction(async (tx) => {
       const current = await tx.get(profile)
+      assertCanManageMigrationAdmin(admin, current)
       if (current.exists && current.get('deletionPending') !== true) {
         tx.update(profile, {
           role: FieldValue.delete(),

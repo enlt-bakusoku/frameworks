@@ -1,7 +1,7 @@
 {
   "name": "@enlt-bakusoku/nuxt4",
   "license": "MIT",
-  "version": "2.1.2-rc1",
+  "version": "2.1.2",
   "type": "module",
   "repository": {
     "type": "git",
